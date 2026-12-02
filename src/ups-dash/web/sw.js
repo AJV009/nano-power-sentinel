@@ -34,6 +34,7 @@ const SHELL = [
   "css/controls.css",
   "css/pending.css",
   "css/log.css",
+  "css/mirror.css",
   "js/app.js",
   "js/api.js",
   "js/format.js",
@@ -58,6 +59,7 @@ const SHELL = [
   "js/controls.js",
   "js/upsoff.js",
   "js/pwa.js",
+  "js/mirror.js",
 ];
 
 const IMMUTABLE = [

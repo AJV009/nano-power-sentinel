@@ -2134,3 +2134,117 @@ group `ff860090.*` (1, 25, 0, 0, 1, 4, 4) *may* be a power-saving
 master/controlled-outlet setting **[inference]**; it is a setting, not a
 reading. Keep other devices on the surge-only sockets and the load means "the
 box".
+
+
+---
+
+## 2026-11-05 — A view-only copy on the server, and a dead-man for home
+
+Design and as-built details: [SPLIT-DESIGN.md](SPLIT-DESIGN.md). Asked for by the
+server-consolidation work ("UPS sentinel split") and designed with the owner.
+
+**Shape: mirror, not move.** ups-dash keeps running everything on the Jetson
+(park, stuck-before-OS recovery, controls, the LAN dashboard). A new
+**ups-uplink** (User=jetson, nice 15) reads `telemetry.db` read-only and pushes
+new rows plus the live snapshot every 5 s to **ups-hub** on the server. The
+hub serves the same web bundle at https://hub.example.ts.net:8088,
+view-only with an **Open Jetson dashboard ↗** button, and keeps the history
+forever, off the SD card.
+
+**Dead-man.** The hub alerts on ntfy `servers` once home has been silent for
+3 min. If the last snapshot was on battery, the message says it's a power cut
+(default priority), because with the weak battery the UPS output, and the home
+internet with it, goes off within minutes. If it was on mains, the message is
+high priority. When the Jetson is back and has caught up, the hub sends one report
+built from the rows it buffered. There is no Saturday mute: the Jetson stays on
+through the Saturday cut. Gatus guards the hub itself. Step 0, a direct Gatus check
+of the Jetson, ran 15:22-15:32 and was then replaced.
+
+**Facts behind it (the owner):** the home internet is on the UPS, and the Jetson
+stays on on Saturdays.
+
+**Gotcha:** the Jetson doesn't use Tailscale DNS, so the hub's name didn't
+resolve. Added one `/etc/hosts` line for pvt's tailnet IP; TLS still verifies
+against the name.
+
+**Backfill** went through the uplink itself from cursor 0: 1.4M samples, most of
+them the 1 Hz rows of the episode that has wrongly been open since 27 Oct (a
+separate bug, still open). It ran at ~1000 rows/s, at ~23% of one core and
+nice 15. ups-sentinel and ups-dash stayed responsive.
+
+Tests: `tests/test_hub.py` (23 checks, real hub on loopback), and the rest of
+the suite is unchanged and passing. Checked live: the uplink → hub path,
+idempotent re-sends, the 403s, Gatus rows green, and headless screenshots at
+390 px and 1280 px (no overflow, 36 px button, save bar hidden).
+
+**Later the same day:** the server copy got its own home-screen identity, so the two
+installed apps can be told apart. It is named "Sentinel ☁" and has an amber bolt with a
+cloud badge (the Jetson's stays a cyan bolt). The tab title reads "Power Sentinel ☁ server".
+The files live in `src/ups-hub/web-override/`, and only the hub serves them.
+`scripts/deploy-hub.sh` deploys the hub.
+
+## 2026-11-06: notifications go through a notification hub
+
+The owner's phone and band were buzzing too much: `Hibernating now` and `LOW BATTERY` went out at ntfy `max`, which
+the box handles by itself. A notify-hub now sits in front of ntfy (in the owner's other tooling, not this repo) and
+sets one priority policy for every app. Two small changes here make that possible, and plain ntfy ignores both:
+
+- `ups-dash/notify.py` sends an `X-Event: <event key>` header, so the hub can map each event to its own priority.
+  The priorities in `events.py` stay as they were; the hub overrides them. On the Jetson, `/etc/ups-dash/notify.json`
+  `server` points at the hub's ntfy-style endpoint (`…/ntfy`) instead of ntfy itself.
+- `ups-hub`: the expected messages ("Home offline (power cut)", "Home back after …") go out at priority 2, and
+  titles are short enough for a band (the time moved into the body). `notify.py` sends `X-Service: home`.
+  `tests/test_hub.py` updated; all four test files pass.
+
+Known, not fixed: "Box unreachable" fires minutes after most *planned* downs (hibernated, off by you, recharging).
+`classify()` falls through to BOX_LOST whenever `down_cause` is lost. Needs its own look.
+
+## 2026-12-01: LOWBATT on mains no longer hibernates (faulty UPS)
+- 01:34 IST: the box hibernated ~1 min into a GPU job (Kronos, GPU at its 241 W cap) via the upsmon LOWBATT backstop
+  (`upssched-cmd hibernate-now`), with the UPS ON LINE. The Back-UPS RS 1500G-IN is faulty (the service tech tried
+  another battery, no better): runtime estimate 756 s at 6 % load, 228 s at 11-22 % load, so GPU load pushes it under
+  `battery.runtime.low` (120 s) and the UPS raises LB while on mains.
+- Change (`src/box/nut/upssched-cmd`, backup `.bak-20261201-olguard`): `hibernate-now` acts only if `ups.status` has
+  OB, or the status can't be read (fail safe); OL + LB is logged ("LOWBATT ignored: UPS on mains") and ignored.
+  hibernate-governor (acts only on battery) and real power cuts are unchanged. Tested with fake upsc on OL, OL LB,
+  OB LB, OB DISCHRG LB, empty, upsc failing.
+- Install on the box (needs sudo; no restart, the script runs per event):
+  `sudo cp -p /etc/nut/upssched-cmd /etc/nut/upssched-cmd.bak-20261201 && sudo install -m 0750 -o root -g nut /tmp/upssched-cmd.new /etc/nut/upssched-cmd`
+- Revert: `sudo cp -p /etc/nut/upssched-cmd.bak-20261201 /etc/nut/upssched-cmd`. Revisit when the UPS is replaced.
+
+## 2026-12-02: four open issues, explored and fixed
+
+**1. "Box unreachable" after planned downs (110 times since September).** Every case in the event log had
+the same lead-in: the box logged systemd's `Performing sleep operation 'hibernate'` 10-60 s before its
+agent went silent. It hibernated itself (from its desktop, over ssh, or the 1 Dec LOWBATT backstop), so no
+intent was on record, the UPS was on mains, and `CauseTracker` fell through to `unknown`, which became
+BOX_LOST. New cause `self_sleep` ("it hibernated itself"): attributed on the down transition when the
+box's last sleep line is under 5 min old and newer than its last "returned from sleep" line. It is
+re-learnt after a restart from the stored `box_log` (an outage's if the last `ups_status` before it was
+OB). It is a planned down: MANUAL_DOWN, "Box hibernated (itself)", and box_state `hibernated`.
+The sentinel's behaviour is unchanged: it only wakes a box that was up when an outage began.
+
+**2. "Other OS" while the box sleeps.** The box's NIC keeps answering ARP while hibernated, for
+Wake-on-LAN, so lanprobe's `firewalled` verdict ("on the LAN, silent to everything", Windows' signature)
+fired after most hibernates (seen 19 and 21 Nov, 1 Dec, and 08:49 today). That verdict now needs UPS
+load ≥ 3 % (~26 W). A sleeping box draws ~0 W; Windows idling at its lock screen drew ~50 W. Unknown
+load leaves the verdict as it was. `windows` (a TTL 128 ping reply) needs no power check.
+
+**3. 1 Hz writes for days.** An episode stays open while the box is down, and every open-episode tick
+wrote a 1 Hz row. Episode 37 (13-30 Nov, box asleep 17 days) is 615,000 rows. The collector now writes
+1 Hz only while on battery, while a park is in flight, or for 10 min after any UPS status or box state
+change. Otherwise it writes one row per 30 s, still tagged with the episode. `Store.maintain` no longer
+rolls up or deletes episode-tagged 30 s rows, because they are the episode's trace. Old rows are kept;
+the hub has them too.
+
+**4. Uplink timeouts: no change.** There were 13 since 5 Nov, nearly all ~1.5 min between 02:00 and 04:00.
+On pvt they line up with tailscaled re-pathing to the home connection, whose public address the ISP
+rotates at night. The uplink catches up, nothing is lost, and they stay under the hub's 3 min silence
+threshold. 25 Nov 14:40-14:52 was a real outage, correctly reported.
+
+Also: `scripts/deploy.sh` and `deploy-hub.sh` no longer delete `*.bak-*` files on the targets. The hub
+unit template now matches the live notify-hub settings.
+
+Tests: `tests/test_box_down.py` (18 checks); the full suite passes. Deployed: the hub at once; the Jetson
+files at once, with the ups-dash restart deferred by a one-off root unit `ups-dash-deferred-restart`. It
+waits for OL + no park + box awake, because a park was in flight at 09:00.

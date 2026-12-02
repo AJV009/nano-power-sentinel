@@ -79,6 +79,7 @@ grab $NANO $NANOPW /usr/local/sbin/ups-sentinel             jetson/sbin/ups-sent
 grab $NANO $NANOPW /usr/local/sbin/ups_sentinel_io.py       jetson/sbin/ups_sentinel_io.py   # 2026-09-22: split out; the sentinel imports it
 grab $NANO $NANOPW /etc/systemd/system/ups-sentinel.service jetson/systemd/ups-sentinel.service
 grab $NANO $NANOPW /etc/systemd/system/ups-dash.service     jetson/systemd/ups-dash.service
+grab $NANO $NANOPW /etc/systemd/system/ups-uplink.service   jetson/systemd/ups-uplink.service
 grab $NANO $NANOPW /etc/systemd/system/ups-sentinel.service.d/resilience.conf jetson/systemd/dropins/ups-sentinel.resilience.conf
 grab $NANO $NANOPW /etc/systemd/system/ups-dash.service.d/resilience.conf     jetson/systemd/dropins/ups-dash.resilience.conf
 grab $NANO $NANOPW /etc/systemd/system/nut-driver.service.d/resilience.conf   jetson/systemd/dropins/nut-driver.resilience.conf

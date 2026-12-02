@@ -1,0 +1,26 @@
+# User unit for the hub host: ~/.config/systemd/user/ups-hub.service, then `loginctl enable-linger $USER`.
+# Set HUB_JETSON_URL / HUB_PUBLIC_URL to your tailnet names. Secrets are files, never Environment= lines.
+[Unit]
+Description=ups-hub: view-only server copy of the Jetson power dashboard + home dead-man alert
+Documentation=https://github.com/ajv009/nano-power-sentinel/blob/main/docs/SPLIT-DESIGN.md
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/ups-hub
+ExecStart=%h/projects/ups-hub/.venv/bin/python -I %h/projects/ups-hub/ups-hub/run.py
+Environment=UPS_DASH_DIR=%h/projects/ups-hub/ups-dash
+Environment=TZ=Asia/Kolkata
+Environment=HUB_PORT=8088
+Environment=HUB_JETSON_URL=https://jetson.example.ts.net/
+Environment=HUB_PUBLIC_URL=https://hub.example.ts.net:8088/
+Environment=HUB_BIND=127.0.0.1
+Environment=HUB_NTFY_URL=http://127.0.0.1:8806/ntfy
+Environment=HUB_NTFY_TOPIC=power-sentinel
+Environment=HUB_NTFY_TOKEN_FILE=%h/project/_TEMP_/creds/ntfy.token
+Restart=always
+RestartSec=5
+MemoryMax=256M
+
+[Install]
+WantedBy=default.target

@@ -44,11 +44,15 @@ next kernel update, silently breaking resume.
 | `sbin/ups-sentinel` | `/usr/local/sbin/` | gated recovery controller: wakes the box (**safety-critical**) |
 | `systemd/ups-sentinel.service` | `/etc/systemd/system/` | runs it |
 | `systemd/ups-dash.service` | `/etc/systemd/system/` | dashboard collector + web server |
+| `systemd/ups-uplink.service` | `/etc/systemd/system/` | copies telemetry to the server hub, read-only here (SPLIT-DESIGN.md) |
 | `systemd/dropins/*.resilience.conf` | `/etc/systemd/system/<unit>.service.d/resilience.conf` | **NUT units ship `Restart=no`** — these make them restart forever |
 | `nut/*.conf` | `/etc/nut/` | UPS driver + server + users (passwords scrubbed here) |
 | `ups-dash/tunables.json` | `/etc/ups-dash/` | dashboard-editable sentinel thresholds |
 
 ### Not mirrored (not a file)
+
+**`/etc/hosts` line on the jetson** (2026-11-05; it has no MagicDNS), so the uplink can reach the hub by its TLS name:
+`100.x.y.z hub.example.ts.net`. `/etc/ups-dash/hub.json` holds the ingest token and is never mirrored.
 
 **firewalld rich rule on the box**, allowing only the jetson to reach the agent:
 

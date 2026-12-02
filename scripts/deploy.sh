@@ -29,7 +29,7 @@ STAMP=$(find web -type f \( -name '*.html' -o -name '*.js' -o -name '*.css' \
 
 echo "build stamp: $STAMP"
 
-rsync -az --delete --exclude '__pycache__' ./ "$NANO:$REMOTE/"
+rsync -az --delete --exclude '__pycache__' --exclude '*.bak-*' ./ "$NANO:$REMOTE/"
 
 # Substitute on the remote so the working tree keeps its placeholder and the
 # next deploy still has something to replace.

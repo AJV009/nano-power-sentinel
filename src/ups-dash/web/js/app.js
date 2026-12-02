@@ -9,6 +9,7 @@ import { stateOf } from "./timeline.js";
 import { rel, esc } from "./format.js";
 import { wireSheet } from "./controls.js";
 import { registerServiceWorker, watchInstallability } from "./pwa.js";
+import { initMirror } from "./mirror.js";
 
 const TABS = ["now", "history", "health", "config"];
 const SPARK_EVERY = 5000;   // downsample the 1 Hz stream for the trend line
@@ -138,6 +139,7 @@ get("api/now").then(onSnapshot).catch(() => {
 });
 stream(onSnapshot, onLink);
 registerServiceWorker();
+initMirror();   // view-only server copy only; a no-op on the Jetson
 
 /* The browser decides installability; we just surface it. A visible button
    beats a menu entry nobody finds -- and if this never appears, the page is

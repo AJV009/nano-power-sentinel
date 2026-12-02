@@ -24,6 +24,8 @@ network and do not belong in a public repository.
 | NUT killpower password | `/etc/nut/killer.secret` | `0600 root:root` |
 | UPS command credentials for the dashboard | `/etc/ups-dash/upscmd.json` | `0640` service user |
 | ntfy token | `/etc/ups-dash/notify.json` | `0640` service user |
+| hub ingest token (uplink side) | `/etc/ups-dash/hub.json` on the Jetson | `0640 root:jetson` |
+| hub ingest token (hub side) | `~/.config/ups-hub/ingest.token` on the server | `0600` |
 
 ⚠ `/etc/ups-dash/upscmd.json` is the credential that lets a web page
 **de-energise the UPS output**. It is created by `src/jetson/setup-upscmd-creds`,

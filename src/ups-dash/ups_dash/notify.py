@@ -245,6 +245,9 @@ class Notifier(object):
                 "Title": _ascii(item.get("title") or ""),
                 "Priority": _ascii(item.get("priority") or "default"),
                 "Tags": _ascii(",".join(item.get("tags") or [])),
+                # The event key, so a notify-hub in front of ntfy can map it to its own priority policy.
+                # Plain ntfy ignores unknown headers.
+                "X-Event": _ascii(item.get("kind") or ""),
             }
             if self.token:
                 headers["Authorization"] = "Bearer %s" % self.token

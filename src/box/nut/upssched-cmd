@@ -13,6 +13,21 @@
 # no rocm-smi, no inference.service and no timer, i.e. three false claims.
 
 ROCM=$(command -v rocm-smi || echo /opt/rocm/bin/rocm-smi)
+UPS=${UPS:-apc@10.0.0.10}
+
+# 2026-12-01: this Back-UPS RS 1500G-IN is faulty (a replacement battery did not help): under GPU load its runtime
+# estimate falls below battery.runtime.low and it raises LOWBATT while still ON LINE (mains present), and the old
+# backstop then hibernated a box that had mains (01:34 on 1 Dec, mid GPU run). A LOWBATT is now acted on only when
+# the UPS is ON BATTERY, or when its status can't be read (fail safe). Real power cuts are handled as before
+# (hibernate-governor first, this backstop second).
+lowbatt_real() {   # -> 0 if the LOWBATT should hibernate
+    local st
+    st=$(upsc "$UPS" ups.status 2>/dev/null) || return 0
+    [ -z "$st" ] && return 0
+    case " $st " in *" OB "*) return 0;; esac
+    case " $st " in *" OL "*) logger -t upssched "LOWBATT ignored: UPS on mains (status '$st'), faulty runtime estimate"; return 1;; esac
+    return 0
+}
 
 gpu_cap() {    # gpu_cap WATTS -> prints what happened
     if [ -x "$ROCM" ]; then
@@ -40,7 +55,12 @@ case "$1" in
   on-line)
       logger -t upssched "mains restored - $(gpu_cap 230), $(inference start)"
       ;;
-  hibernate|hibernate-now)
+  hibernate-now)
+      lowbatt_real || exit 0
+      logger -t upssched "hibernating now (trigger: $1)"
+      systemctl hibernate
+      ;;
+  hibernate)
       logger -t upssched "hibernating now (trigger: $1)"
       systemctl hibernate
       ;;

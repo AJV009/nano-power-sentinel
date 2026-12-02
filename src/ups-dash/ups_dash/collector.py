@@ -33,6 +33,7 @@ from .upsextras import UpsExtras
 UPS_POLL = 1.0
 SERVICE_POLL = 30.0
 IDLE_PERSIST = 30.0        # res=30 cadence while nothing is happening
+HOT_TAIL = 600.0           # 1 Hz this long after any UPS / box state change
 RING_SECONDS = 3600        # 60 min of 1 Hz history in RAM, never on disk
 MAINTAIN_EVERY = 3600
 
@@ -133,7 +134,7 @@ class Collector(BoxStateMixin):
         self.learner.peer(sentinel)
 
         ups = upsblock.build(self.nut.read())
-        box_state, why = self._box_state(now)
+        box_state, why = self._box_state(now, ups)
         ram_gb = self.learner.last_ram_gb
         if ram_gb is None and self._box_data:
             ram_gb = (self._box_data.get("mem") or {}).get("used_gb")
@@ -241,10 +242,20 @@ class Collector(BoxStateMixin):
         episode is open; otherwise one row per 30 s.  The SD card is the
         system's weakest component and must not be worn out by idle telemetry."""
         row = flatten(snap)
-        if self.episodes.id is not None:
-            self.store.insert_sample(row, 1, self.episodes.id)
+        # An episode lasts as long as the box is down -- 17 days once (13-30
+        # Nov, 615k rows at 1 Hz of nothing changing). So 1 Hz only while
+        # something is happening: on battery, a park in flight, or within
+        # HOT_TAIL of a UPS/box change; else res=30, still in the episode.
+        key = (row.get("ups_status"), row.get("box_state"))
+        if key != getattr(self, "_hot_key", None):
+            self._hot_key, self._hot_until = key, now + HOT_TAIL
+        ep = self.episodes.id
+        hot = (snap["ups"].get("on_battery") is True or now < self._hot_until
+               or (snap.get("park") or {}).get("phase"))
+        if ep is not None and hot:
+            self.store.insert_sample(row, 1, ep)
         elif self._due("idle", now, IDLE_PERSIST):
-            self.store.insert_sample(row, 30, None)
+            self.store.insert_sample(row, 30, ep)
 
     # ---- fan-out ------------------------------------------------------
 

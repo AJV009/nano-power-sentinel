@@ -13,8 +13,12 @@ discipline on the dashboard side.
 HOW ATTRIBUTION WORKS: a control action declares an INTENT before the box
 disappears. If the box then goes away shortly afterwards, that intent becomes
 the cause. If it goes away with no intent on record, the UPS decides: on
-battery means the outage took it; otherwise the cause is genuinely unknown,
-which is itself worth saying out loud rather than papering over.
+battery means the outage took it. On mains, the box's own log decides
+(2026-12-02): box-agent relays systemd's "Performing sleep operation" line, so
+a box that hibernated itself -- from its desktop, over ssh, or its LOWBATT
+backstop -- is SELF_SLEEP, a planned down. Before this, every such down read
+"Box unreachable · no outage recorded" (110 times since September). Only with
+no evidence at all is the cause unknown, and that is said out loud.
 
 PUBLISHED to the state ledger's "cause" key (ledger.py) whenever it changes:
 {"down_cause", "intent", "intent_at", "since"} -- `since` is when the current
@@ -26,7 +30,7 @@ import time
 
 from . import hold
 from .states import (CAUSE_OUTAGE, CAUSE_UNKNOWN, CAUSE_EMERGENCY_SAFE,
-                     CAUSE_EMERGENCY_INSTANT, CAUSE_MANUAL_HIBERNATE,
+                     CAUSE_EMERGENCY_INSTANT, CAUSE_MANUAL_HIBERNATE, CAUSE_SELF_SLEEP,
                      MANUAL_CAUSES, PARK_ARMED, PARK_PARKED, PARK_RETURNING)
 from .states import (EMERGENCY_INSTANT_CUT as EV_INSTANT_CUT,
                      EMERGENCY_SAFE_CUT as EV_SAFE_CUT,
@@ -37,6 +41,10 @@ from .states import (EMERGENCY_INSTANT_CUT as EV_INSTANT_CUT,
 # actually drop the box (image write, then power-off), but an intent from an
 # hour ago must not explain an unrelated disappearance later.
 INTENT_TTL = 420.0
+# The box logs "Performing sleep operation" a few seconds to a minute before
+# its agent falls silent; older than this, it explains nothing.
+SLEEP_TTL = 300.0
+SLEEP_LINE, RESUME_LINE = "Performing sleep operation", "returned from sleep operation"
 
 
 class CauseTracker(object):
@@ -48,6 +56,8 @@ class CauseTracker(object):
         self._was_awake = None
         self._ledger = ledger      # None: publish nowhere (tests)
         self._published = None
+        self._slept_at = None      # the box's last own "going to sleep" line
+        self._resumed_at = None    # ... and its last "returned from sleep"
 
     def attribution(self):
         """The ledger's "cause" value."""
@@ -84,11 +94,17 @@ class CauseTracker(object):
             EV_MANUAL_HIBERNATE: CAUSE_MANUAL_HIBERNATE,
         }
         try:
-            for ev in store.recent_events(200):      # newest first
+            evs = store.recent_events(200)           # newest first
+            for i, ev in enumerate(evs):
                 ts = ev.get("ts") or 0
                 if now - ts > window:
                     break
                 cause = implies.get(ev.get("kind"))
+                detail = ev.get("detail") or ""
+                if ev.get("kind") == "box_log" and RESUME_LINE in detail:
+                    return None                       # it came back since
+                if ev.get("kind") == "box_log" and SLEEP_LINE in detail:
+                    cause = _sleep_cause(evs[i + 1:])
                 if cause:
                     self.cause, self._since = cause, ts or now
                     self._was_awake = False
@@ -97,6 +113,22 @@ class CauseTracker(object):
         except Exception:
             pass
         return None
+
+    def note_box_log(self, entries):
+        """Every line box-agent relays (boxpoll.py), before update()."""
+        for e in entries or []:
+            msg, ts = e.get("msg") or "", e.get("ts")
+            if not isinstance(ts, (int, float)):
+                continue
+            if SLEEP_LINE in msg:
+                self._slept_at = max(ts, self._slept_at or ts)
+            elif RESUME_LINE in msg:
+                self._resumed_at = max(ts, self._resumed_at or ts)
+
+    def _self_slept(self, now):
+        s = self._slept_at
+        return (s is not None and now - s <= SLEEP_TTL
+                and (self._resumed_at is None or s > self._resumed_at))
 
     def declare_intent(self, cause, now=None):
         """Called by a control action just before it acts."""
@@ -164,6 +196,8 @@ class CauseTracker(object):
                 self.cause = self._intent
             elif on_battery is True:
                 self.cause = CAUSE_OUTAGE
+            elif self._self_slept(now):
+                self.cause = CAUSE_SELF_SLEEP
             elif self._was_awake is None:
                 # The collector started with the box already down; we have no
                 # evidence either way and must not invent any.
@@ -185,3 +219,12 @@ class CauseTracker(object):
     @property
     def is_manual(self):
         return self.cause in MANUAL_CAUSES
+
+
+def _sleep_cause(older):
+    """A recovered sleep line: an outage's if the UPS was on battery then
+    (the governor hibernated it), else the box's own."""
+    for ev in older:                                 # newest first
+        if ev.get("kind") == "ups_status":
+            return CAUSE_OUTAGE if '"to": "OB' in (ev.get("detail") or "") else CAUSE_SELF_SLEEP
+    return CAUSE_SELF_SLEEP

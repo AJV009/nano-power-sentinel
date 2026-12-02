@@ -1,0 +1,34 @@
+/* ---- view-only server copy (js/mirror.js; only on the hub) ---- */
+
+.mirrorbar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 12.5px; padding: 8px 12px; margin: -8px 0 14px;
+  border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+}
+.mirrorbar.stale { border-left-color: var(--warn); }
+.mirrorbar .mtxt { flex: 1 1 220px; min-width: 0; }
+.mirrorbar b {
+  color: var(--accent); font-family: var(--mono); font-size: 10px;
+  letter-spacing: .14em; text-transform: uppercase; margin-right: 4px;
+}
+.mirrorbar.stale b { color: var(--warn); }
+.mirrorbar .age { font-family: var(--mono); color: var(--dim); }
+.mirror-open {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; min-height: 36px;   /* touch target */
+  padding: 0 12px;
+  border: 1px solid var(--accent); color: var(--accent);
+  font-family: var(--mono); font-size: 11px; letter-spacing: .06em;
+  text-decoration: none; white-space: nowrap;
+}
+.mirror-open:hover, .mirror-open:focus-visible {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Controls live on the Jetson. The hub refuses them (403) anyway; this just
+   stops offering them: control button rows, the config save bar. */
+body.mirror .btnrow,
+body.mirror .pbar,
+body.mirror .pbar-space { display: none !important; }

@@ -1,25 +1,18 @@
 """The single source of truth for what the system is doing.
 
-WHY THIS MODULE EXISTS: the state vocabulary was previously implied in three
-places -- derive.project(), the state-line text, and the notification rules --
-and they disagreed. A manually powered-off box reported "mains back, waiting
-for the 50% gate", because nothing tracked WHY the box was down. The sentinel
-has always had this concept (`outage_seen`: only wake a box that went down
-because of an outage); the dashboard did not.
-
-Everything user-facing now derives from classify() so the text, the timeline
-and the notifications cannot drift apart again.
+WHY: the state vocabulary used to live in three places (derive.project(), the
+state-line text, the notification rules) and they disagreed -- a manually
+powered-off box read "mains back, waiting for the gate", because nothing
+tracked WHY it was down. Everything user-facing now derives from classify().
 
 THE TWO DIMENSIONS THAT MATTER:
 
     what the UPS is doing      OL / OB / OFF / unreadable
-    why the box is down        outage / manual / emergency / unknown
+    why the box is down        outage / manual / self-sleep / emergency / unknown
 
-`OFF` is the one people forget. After a load.off the UPS reports `OL OFF`:
-mains present, battery full, output DE-ENERGISED. The box is not hibernating
-and not unreachable -- it has no power at all, and no amount of waiting or
-Wake-on-LAN will bring it back. Someone has to press the front-panel button --
-bench-tested 2026-09-22 (docs/UPS-TOOLING.md §7): nothing software-side can.
+`OFF` is the one people forget: after a load.off the UPS reports `OL OFF`, mains
+present, output DE-ENERGISED. Only the front-panel button brings it back
+(bench-tested 2026-09-22, docs/UPS-TOOLING.md §7).
 
 ...EXCEPT during a battery self-test. The test itself shows `OL OFF` for
 ~10 s and then `OL DISCHRG` (NUT #2104), which used to read as a dead output
@@ -42,16 +35,18 @@ CAUSE_OUTAGE = "outage"
 CAUSE_MANUAL_HIBERNATE = "manual_hibernate"
 CAUSE_EMERGENCY_SAFE = "emergency_safe"
 CAUSE_EMERGENCY_INSTANT = "emergency_instant"
+CAUSE_SELF_SLEEP = "self_sleep"     # the box logged its own hibernate (cause.py)
 CAUSE_UNKNOWN = "unknown"
 
 MANUAL_CAUSES = (CAUSE_MANUAL_HIBERNATE, CAUSE_EMERGENCY_SAFE,
-                 CAUSE_EMERGENCY_INSTANT)
+                 CAUSE_EMERGENCY_INSTANT, CAUSE_SELF_SLEEP)
 
 CAUSE_LABEL = {
     CAUSE_OUTAGE: "a power outage",
     CAUSE_MANUAL_HIBERNATE: "you hibernated it",
     CAUSE_EMERGENCY_SAFE: "you ran a safe shutdown",
     CAUSE_EMERGENCY_INSTANT: "you cut power instantly",
+    CAUSE_SELF_SLEEP: "it hibernated itself (desktop, ssh or its own backstop)",
     CAUSE_UNKNOWN: "an unknown reason",
 }
 
@@ -245,7 +240,7 @@ def classify(ups, box_state, down_cause, tunables, episode=None,
                       "NOT wake it automatically -- it only restores a box that "
                       "went down because of an outage. Use Wake when you want "
                       "it back." % _n(charge))
-        return _mk(MANUAL_DOWN, "Box off (by you)",
+        return _mk(MANUAL_DOWN, _manual_short(down_cause),
                    "Box is down · %s%s" % (how, " · power out" if on_batt else ""),
                    detail, action="Wake (WoL) from the box controls.")
 
@@ -271,8 +266,7 @@ def classify(ups, box_state, down_cause, tunables, episode=None,
     # 5. The box is down while mains is fine. WHY it went down decides
     #    everything the user is told next.
     if down_cause in MANUAL_CAUSES:
-        return _mk(MANUAL_DOWN,
-                   "Box off (by you)",
+        return _mk(MANUAL_DOWN, _manual_short(down_cause),
                    "Box is down · %s" % CAUSE_LABEL[down_cause],
                    "Mains is fine and the pack is at %s%%. The sentinel will "
                    "NOT wake it automatically — it only restores a box that "
@@ -293,6 +287,10 @@ def classify(ups, box_state, down_cause, tunables, episode=None,
                "this was not planned. It may have crashed, lost its network, "
                "or been shut down at the machine itself.",
                action="Try Wake (WoL); if that fails, check it physically.")
+
+
+def _manual_short(cause):
+    return "Box hibernated (itself)" if cause == CAUSE_SELF_SLEEP else "Box off (by you)"
 
 
 def _mk(state, short, sentence, detail, action=None):

@@ -29,3 +29,6 @@ __pycache__/
 # hostnames, MACs, UUIDs) and personal machine inventories. Keeping them in
 # one directory means one rule can never be half-applied.
 private/
+
+# Backups made while editing (never published)
+*.bak-*

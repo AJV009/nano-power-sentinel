@@ -14,9 +14,16 @@ import urllib.parse
 import urllib.request
 
 from .lanprobe import WHY as LAN_WHY
+from .states import CAUSE_SELF_SLEEP
 
 BOX_POLL = 5.0
 HIBERNATE_MEMORY = 900     # how long a HIBERNATING log line explains absence
+# "On the LAN, silent to everything" is Windows' signature -- and also a
+# hibernated box: its NIC keeps answering ARP for Wake-on-LAN (seen 5 Nov and
+# 19/21 Nov, 1 Dec: other_os flickering while the box slept). A running OS
+# draws power; a sleeping box ~0 W. So that verdict needs load >= this (~26 W;
+# Windows idle at its lock screen drew ~50 W). Unknown load: verdict stands.
+OTHER_OS_MIN_LOAD = 3
 
 
 class BoxClient(object):
@@ -60,9 +67,11 @@ class BoxStateMixin(object):
             return
         self._box_data = data
         self._box_seen = now
-        # Logged whole; the learner gets hibernate-governor's lines only.
-        self.learner.feed(self.logbook.box_lines(
-            (data.get("governor") or {}).get("events"), self.episodes.id))
+        # Logged whole; the learner gets hibernate-governor's lines only. The
+        # cause tracker reads the box's own sleep/resume lines (cause.py).
+        lines = (data.get("governor") or {}).get("events")
+        self.cause.note_box_log(lines)
+        self.learner.feed(self.logbook.box_lines(lines, self.episodes.id))
         bid = data.get("boot_id")
         if self._boot_id and bid and bid != self._boot_id:
             # boot_id survives hibernate and changes on a real reboot, so this
@@ -71,15 +80,21 @@ class BoxStateMixin(object):
                                  {"old": self._boot_id, "new": bid})
         self._boot_id = bid or self._boot_id
 
-    def _box_state(self, now):
+    def _box_state(self, now, ups=None):
         agent = bool(self._box_seen) and now - self._box_seen < BOX_POLL * 3
         self.lan.want(not agent)
         if agent:
             return "awake", "agent responding"
         # Positive evidence of a running OS beats memory (lanprobe.py).
         os_ = self.lan.verdict(now)
+        load = (ups or {}).get("load_pct") if (ups or {}).get("ok") else None
+        if (os_ == "firewalled" and isinstance(load, (int, float))
+                and load < OTHER_OS_MIN_LOAD):
+            os_ = None                     # an ARP-answering sleeping NIC
         if os_ in ("windows", "firewalled"):
             return "other_os", LAN_WHY[os_]
+        if self.cause.cause == CAUSE_SELF_SLEEP:
+            return "hibernated", "it logged its own hibernate"
         if now - self.learner.last_hibernate_signal < HIBERNATE_MEMORY:
             return "hibernated", "governor reported HIBERNATING"
         if not self._box_seen:

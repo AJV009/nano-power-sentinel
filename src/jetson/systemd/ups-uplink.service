@@ -1,0 +1,26 @@
+[Unit]
+Description=UPS dashboard uplink - copies telemetry to the server hub (read-only here)
+Documentation=https://github.com/ajv009/nano-power-sentinel/blob/main/docs/SPLIT-DESIGN.md
+After=network-online.target ups-dash.service
+Wants=network-online.target
+# No hub configured -> this unit simply doesn't run.
+ConditionPathExists=/etc/ups-dash/hub.json
+
+[Service]
+Type=simple
+User=jetson
+Group=jetson
+WorkingDirectory=/home/jetson/projects/ups-dash
+ExecStart=/usr/bin/python3 /home/jetson/projects/ups-dash/uplink.py
+Environment=UPS_DASH_DB=/var/lib/ups-dash/telemetry.db
+StateDirectory=ups-uplink
+Restart=always
+RestartSec=10
+
+# Lower priority than ups-dash, which is lower than ups-sentinel.
+Nice=15
+CPUWeight=10
+IOWeight=10
+
+[Install]
+WantedBy=multi-user.target

@@ -259,9 +259,12 @@ class Store(object):
                 "  AVG(runtime), AVG(batt_v), AVG(load_pct), AVG(input_v), "
                 "  AVG(watts), AVG(box_gpu_w), AVG(box_gpu_c), AVG(box_cpu_c), "
                 "  AVG(box_nvme_c), AVG(nano_cpu_c) "
-                "FROM sample WHERE res=30 AND ts<? GROUP BY CAST(ts/3600 AS INTEGER)",
-                (ROLLUP_RES, cutoff))
-            self._db.execute("DELETE FROM sample WHERE res=30 AND ts<?", (cutoff,))
+                "FROM sample WHERE res=30 AND ts<? AND episode_id IS NULL "
+                "GROUP BY CAST(ts/3600 AS INTEGER)", (ROLLUP_RES, cutoff))
+            # An episode's quiet stretches are res=30 too (collector._persist):
+            # they are its trace, kept like its 1 Hz rows.
+            self._db.execute("DELETE FROM sample WHERE res=30 AND ts<? "
+                             "AND episode_id IS NULL", (cutoff,))
             self._db.commit()
 
     def close(self):
