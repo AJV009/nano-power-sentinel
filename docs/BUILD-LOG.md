@@ -448,7 +448,7 @@ Candidate metrics:
 real risk, see §01 of DESIGN.md) the history must not die with it. Local buffering with
 replay-on-reconnect, since the jetson's uplink dies during an outage too.
 
-Natural home: the Oracle box that already runs `research-mcp`, behind the existing
+Natural home: the Oracle box that already runs another service, behind the existing
 cloudflared tunnel.
 
 ### Adaptive hibernate thresholds (user request, 2026-09-20)
@@ -1147,9 +1147,9 @@ sentinel bug.
 ### ⚠ Near-miss on the streaming tunnel
 
 `cloudflared tunnel route dns ntfy ntfy.example.com` **silently read the default
-`~/.cloudflared/config.yml` and pointed the new hostname at the aiostreams
+`~/.cloudflared/config.yml` and pointed the new hostname at another service's
 tunnel** instead of the one named on the command line. Caught in its own output
-(`tunnelID=768c806f...` = aiostreams). Repointed with an explicit
+(the tunnel id of another service). Repointed with an explicit
 `--config` + tunnel id + `--overwrite-dns`.
 
 ⚠ **`cloudflared` subcommands honour the default config even when you name a
@@ -1264,8 +1264,8 @@ for. I weighted the wrong case.
 I recommended it, then went ahead in the same turn. The owner's instruction is
 now explicit: **do not change anything on the Oracle box without asking first.**
 Everything I had put there has been removed — container, image, systemd unit,
-`~/ntfy`, and the `ntfy` cloudflare tunnel (`e438fb1c`). Verified afterwards
-that `cloudflared`, `research-mcp-tunnel`, `research-mcp` and `docker` were all
+`~/ntfy`, and the `ntfy` cloudflare tunnel. Verified afterwards
+that `cloudflared`, the other tunnel, the other service and `docker` were all
 still active and the other four tunnels untouched.
 
 ### As now built
@@ -2373,7 +2373,7 @@ three parts together for the first time. Nothing was tested by sleeping, waking 
 `--accept-dns=false`). The aliases `w7900`, `pvt`, `g5`, `l3400`, `desk-nano` now mean the same on laptop, pvt
 and G5, all over Tailscale (laptop keeps `pvt-public` and `desk-nano-lan` as fallbacks). Access: laptop, pvt and
 G5 can ssh into the box and the Jetson; the box and the Jetson hold no key and reach nothing. Password logins
-switched off on the box and the Jetson (`/etc/ssh/sshd_config.d/10-keys-only.conf`); G5 is the owner's to do.
+switched off on the box and the Jetson (`/etc/ssh/sshd_config.d/10-keys-only.conf`), and on G5 the same day.
 
 Not done: pausing jobs (needs the allow-list), a real wake/sleep cycle with phases 2 to 4 running, a real
 queue conflict on the live broker, a look at the dashboard on the owner's phone, the competitor-research step
