@@ -7,6 +7,11 @@ UPS's USB cable and decides when to hibernate a much larger workstation, then
 wakes it over the network once the power is genuinely back. It ships with a
 dashboard, push notifications, and an emergency shutdown.
 
+Because the workstation can now sleep and wake safely, it also runs **on demand**:
+a small broker lets other machines and jobs borrow it ("I need the GPU for two
+hours"), book it ahead, and puts it back to sleep when nobody is using it. See
+[The workstation on demand](#the-workstation-on-demand).
+
 ```mermaid
 flowchart TB
     MAINS([⚡ mains]):::m
@@ -119,6 +124,60 @@ state, not a quiet synonym for *"everything is fine"*.
 
 ---
 
+## The workstation on demand
+
+A big GPU box that idles at 100 W+ all day is a waste; one that is asleep when
+you need it is useless. The **compute broker** sits between the two. It runs on
+any always-on machine (a small cloud server here), keeps no safety logic of its
+own, and only ever *asks* the sentinel: every wake and every sleep is still
+decided on the Jetson, by the same rules as a power cut.
+
+<p>
+<img src="docs/screens/w7900-dash/m-now.png" width="260" alt="Dashboard: state, live numbers, who is using the box">
+<img src="docs/screens/w7900-dash/m-calendar.png" width="260" alt="Dashboard: bookings calendar">
+</p>
+
+**Borrow it.** One command, from any machine or script:
+
+```bash
+w7900 up --for 2h --why "fine-tune run"     # wakes the box, waits until it is ready
+w7900 run --for 1h --why "tests" -- make test   # lease, run, release
+w7900 release
+```
+
+A request made while the battery is still recharging does not fail: it waits
+and becomes ready by itself. A request is refused outright when a person put
+the box to sleep by hand, or when it is booted into another OS. (The command is
+named after the owner's GPU; rename it freely.)
+
+**Sleep when idle.** After 30 quiet minutes the box hibernates. Quiet means no
+lease, no keyboard or mouse input, no typing in an ssh session, no GPU or CPU
+load, and no sleep inhibitor. Anything that cannot be measured counts as "in
+use", so a broken sensor keeps the box awake instead of putting it to sleep
+under someone.
+
+**Book it ahead.** `w7900 book --at "tomorrow 09:00" --for 2h --why …`, with
+daily, weekday or weekly repeats. The box is woken five minutes early. The
+day with an unreliable supply is closed to bookings (Saturday here; it is one
+constant in `calrules.py`), while asking for the box right now still works.
+
+**Share it or take it alone.** Leases are shared by default. An `--exclusive`
+lease waits in a queue while others hold the box. Simple cases are settled by
+priority, then age; a headless Claude session is asked only when there is a
+real conflict, and its answer has to pass a fixed set of rules before anything
+happens. Pausing someone's job is off unless you configure it.
+
+**See it.** The broker serves a phone-sized dashboard: state and live numbers,
+who is using the box, wake / keep awake / sleep, the bookings calendar, usage
+graphs from 24 hours to 90 days, and the full log including every scheduler
+decision and its reasons.
+
+If the broker is down, nothing breaks: the box stays as it is and the sentinel
+carries on protecting it.
+
+Spec and rules: [docs/COMPUTE-BROKER.md](docs/COMPUTE-BROKER.md). Dashboard:
+[docs/DASHBOARD-W7900.md](docs/DASHBOARD-W7900.md).
+
 ## Things this project learned the hard way
 
 These cost real time to discover. They are why the design looks like it does.
@@ -197,7 +256,7 @@ network boot.
 ## Install
 
 ```bash
-git clone https://github.com/ajv009/nano-nano-power-sentinel
+git clone https://github.com/ajv009/nano-power-sentinel
 cd nano-power-sentinel
 cp .env.example .env     # fill in your addresses, MAC, and UPS name
 ```
@@ -209,6 +268,11 @@ Then see **[docs/INSTALL.md](docs/INSTALL.md)**. In outline:
 2. **Sentinel** — NUT in server mode with the UPS on USB; the sentinel and the
    dashboard as systemd units.
 3. **Both** — point `.env` at each other and deploy.
+
+4. **Broker (optional)** — on any always-on machine that can reach the
+   sentinel: `HUB_HOST=<ssh host> scripts/deploy-broker.sh`, then put the
+   `w7900` command on each client with
+   `scripts/install-w7900-cli.sh <broker-url> [ssh-host]`.
 
 ⚠ Everything site-specific lives in `.env` and `/etc/ups-dash/site.env`. The
 compiled-in defaults are documentation-range addresses so a half-configured
@@ -226,6 +290,11 @@ without a restart. The important ones:
 | `wake_charge_pct` | pack must refill to here before the machine is woken |
 | `mains_stable_sec` | mains must hold this long, uninterrupted, before waking |
 
+The broker reads its settings from `BROKER_*` variables in its systemd unit
+(idle minutes, load and GPU thresholds, time zone, the scheduler command); the
+list is in [docs/COMPUTE-BROKER.md](docs/COMPUTE-BROKER.md). Idle sleep can be
+switched on, off or to "test only" from the dashboard or with `w7900 idle`.
+
 ⚠ A bad config file can never stop the safety-critical processes starting. Any
 value that is missing, malformed or out of range falls back to the compiled-in
 default and logs loudly — per key, so one bad value never discards a good one.
@@ -236,6 +305,10 @@ default and logs loudly — per key, so one bad value never discards a good one.
   (Tailscale, or LAN-only). Do not expose it publicly as-is.
 - **The emergency shutdown is not reversible from software** on a UPS like the
   one above. Read the warning in `upscmd.py` before enabling it.
+- **The broker has no login either.** Anyone who can reach it can wake the
+  box, book it, or put it to sleep from the dashboard. Keep it on the same
+  private network. Leave job pausing off (`BROKER_BOX_SSH` unset) unless every
+  device on that network may run commands on the workstation.
 - **This can power-cycle a workstation.** The controls are interlocked against
   the automation and require explicit confirmation, but they are real.
 
@@ -245,6 +318,9 @@ default and logs loudly — per key, so one bad value never discards a good one.
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | architecture and the reasoning behind it |
 | [docs/DASHBOARD.md](docs/DASHBOARD.md) | dashboard spec, state model, event catalog |
+| [docs/COMPUTE-BROKER.md](docs/COMPUTE-BROKER.md) | the workstation on demand: leases, idle sleep, bookings, queue, scheduler |
+| [docs/DASHBOARD-W7900.md](docs/DASHBOARD-W7900.md) | the workstation dashboard: screens and where each number comes from |
+| [docs/IDEAS.md](docs/IDEAS.md) | what is planned, parked and done |
 | [docs/UPS-TOOLING.md](docs/UPS-TOOLING.md) | what NUT can and cannot do with this APC: registers, polling, bench tests |
 | [docs/BUILD-LOG.md](docs/BUILD-LOG.md) | the full build log — every change, every bug, with undo steps |
 

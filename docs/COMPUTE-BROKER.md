@@ -139,9 +139,10 @@ Code: `src/compute-broker/compute_broker/{queue,guard,claude_run,routes_queue}.p
 
 | Phase | Delivers | Rough effort |
 |---|---|---|
-| 1 | Jetson compute actions + `idle` cause, box-agent `/activity`, broker (leases, idle rule, log), CLI + skill, move `shadow-job` / `morning-job` | 2-3 days |
-| 2 | Calendar: `POST /bookings`, wake 5 min before, blocked periods (Saturday cut, outages), clash rule by priority (ask the owner on ties), a small calendar page | 1-2 days |
-| 3 | The Claude scheduler: runs only when the queue changes; orders work; may pause a job that declares itself checkpointable; never pre-empts the owner or live trading without asking; every decision logged | 1-2 days |
+| 1 (built 2-3 Dec) | Jetson compute actions + `idle` cause, box-agent `/activity`, broker (leases, idle rule, log), CLI + skill, move `shadow-job` / `morning-job` | 2-3 days |
+| 2 (built 3 Dec) | Calendar: `POST /bookings`, wake 5 min before, blocked periods (Saturday cut, outages), clash rule by priority (ask the owner on ties), a small calendar page | 1-2 days |
+| 3 (built 3 Dec, pausing off) | The Claude scheduler: runs only when the queue changes; orders work; may pause a job that declares itself checkpointable; never pre-empts the owner or live trading without asking; every decision logged | 1-2 days |
+| 4 (built 3 Dec) | The dashboard: state, controls, calendar, usage history, logs ([DASHBOARD-W7900.md](DASHBOARD-W7900.md)) | 1 day |
 
 ### Phase 2 as built (3 Dec 2026): bookings
 
@@ -155,6 +156,27 @@ Code: `src/compute-broker/compute_broker/{queue,guard,claude_run,routes_queue}.p
   refused, never ready, or found over 15 min late) with an `action` push. Idle sleep is blocked with "a booking starts in N min" within 60 min.
 - CLI: `client/w7900_cli/` packed into one file by `scripts/install-w7900-cli.sh`; new `book`, `bookings`, `unbook`.
 - Tests: `tests/test_bookings.py`.
+
+## Settings
+
+Environment variables in the broker's systemd unit (put site values in a drop-in, see INSTALL.md step 5).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BROKER_PORT`, `BROKER_BIND` | `8812`, `127.0.0.1` | where the API and the dashboard listen |
+| `BROKER_DB` | `~/.local/share/compute-broker/broker.db` | SQLite file: leases, bookings, log, history |
+| `BROKER_JETSON_URL` | documentation address | the sentinel's dashboard (`/api/compute/*`) |
+| `BROKER_HUB_URL` | `http://127.0.0.1:8088` | the server copy of the dashboard, read for the last snapshot |
+| `BROKER_IDLE_MIN` | `30` | quiet minutes before an idle sleep |
+| `BROKER_IDLE_MODE` | `dry` | `on`, `off` or `dry` (log only); the dashboard or `w7900 idle` overrides it |
+| `BROKER_LOAD_MAX` | `0.7` | CPU load at or above this counts as "in use" |
+| `BROKER_GPU_BUSY_MAX` | `5` | GPU busy % at or above this counts as "in use" |
+| `BROKER_IGNORE_GPU_PROCS` | empty | process names that may hold the GPU without counting (comma list) |
+| `BROKER_TZ` | `Asia/Kolkata` | time zone for bookings and the no-booking day |
+| `BROKER_NOTIFY` | empty | path to a notify script called as `<script> ups <kind> <title> <body>`; empty = log only |
+| `BROKER_SCHEDULER_CMD` | empty | command for the Claude scheduler; empty = the fixed rule only |
+| `BROKER_PROTECTED` | `trading,algo` | callers whose jobs are never paused (substrings of `who`) |
+| `BROKER_BOX_SSH` | empty | ssh prefix used to run a job's pause/resume command; empty = pausing is off |
 
 ## 5. Open (small, can be decided while building)
 

@@ -276,6 +276,40 @@ machine resumes.
 
 ---
 
+## 5. The workstation on demand (optional)
+
+The compute broker lets other machines borrow, book and share the workstation, and puts it to sleep when it is
+idle. Spec: [COMPUTE-BROKER.md](COMPUTE-BROKER.md). It needs three things that the steps above already gave you:
+the sentinel's dashboard (`/api/compute/*` lives there), box-agent 1.1 on the workstation (it reports who is
+using the machine), and the server copy of the dashboard ([SPLIT-DESIGN.md](SPLIT-DESIGN.md)) on the machine
+that will run the broker, because the broker reads the sentinel's last snapshot from it.
+
+1. **Let box-agent see input devices.** On the workstation, add the `input` group to the unit
+   (`SupplementaryGroups=input`, already in `src/box/systemd/box-agent.service`) and restart it. Without it the
+   agent cannot tell whether someone is at the keyboard, reports "unknown", and the box is never idle-slept.
+2. **Deploy the broker** from your own machine: `HUB_HOST=<ssh host> scripts/deploy-broker.sh`. It copies
+   `src/compute-broker/`, installs a systemd **user** unit and starts it. First time only, on that host:
+   `loginctl enable-linger $USER`.
+3. **Point it at your sentinel.** The unit ships with documentation addresses. Put the real ones in a drop-in,
+   which later deploys never overwrite:
+   ```ini
+   # ~/.config/systemd/user/compute-broker.service.d/local.conf
+   [Service]
+   Environment=BROKER_JETSON_URL=http://<sentinel address>:8088
+   ```
+   then `systemctl --user daemon-reload && systemctl --user restart compute-broker`.
+4. **Publish it on your private network**, with HTTPS so the dashboard installs as an app:
+   `tailscale serve --bg --https=8812 http://127.0.0.1:8812`.
+5. **Install the command on each client**: `scripts/install-w7900-cli.sh https://<broker host>:8812 [ssh-host]`.
+   Check with `w7900 status`.
+6. **Watch the idle rule before trusting it.** It starts in test mode: it logs "would sleep" and does nothing.
+   Leave it a day, read the log on the dashboard, then `w7900 idle on`.
+
+The settings are listed in [COMPUTE-BROKER.md](COMPUTE-BROKER.md#settings). Two stay off until you decide:
+`BROKER_SCHEDULER_CMD` (a headless Claude session for queue conflicts) and `BROKER_BOX_SSH` (lets the scheduler
+pause a job by running its pause command on the workstation). Read the safety note in the README before setting
+the second one.
+
 ## Optional
 
 - **Dashboard over HTTPS** — `tailscale serve --bg <port>`. Required for the
