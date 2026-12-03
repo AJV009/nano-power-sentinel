@@ -1,0 +1,27 @@
+/* Calendar: week time grid, Saturday shading, booking blocks, floating add button. */
+.weeknav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.weeknav .title { flex: 1; text-align: center; font-weight: 600; }
+.weeknav button { min-width: 44px; min-height: 44px; border-radius: var(--r-pill); background: var(--s2); border: 1px solid var(--line-2); }
+.wk { display: grid; grid-template-columns: 28px repeat(7, 1fr); gap: 0; }
+.wk .dh { text-align: center; padding: 6px 0; font-size: var(--t-xs); color: var(--graphite-2); border-bottom: 1px solid var(--line); }
+.wk .dh b { display: block; font-size: var(--t-md); color: var(--pearl); }
+.wk .dh.today b { color: var(--accent); }
+.wk .dh.sat { color: var(--amber); }
+.hours { position: relative; height: 624px; }
+.hours span { position: absolute; right: 4px; font-size: 10px; color: var(--graphite-2); transform: translateY(-50%); }
+.col { position: relative; height: 624px; border-left: 1px solid var(--line);
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent 77px, var(--line) 77px, var(--line) 78px); }
+.col.sat { background: repeating-linear-gradient(135deg, var(--amber-dim) 0, var(--amber-dim) 6px, transparent 6px, transparent 12px); }
+.col .satnote { position: absolute; top: 8px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--amber);
+  writing-mode: vertical-rl; margin: 0 auto; height: 200px; }
+.blk { position: absolute; left: 2px; right: 2px; border-radius: 6px; padding: 2px 3px; font-size: 10px; line-height: 1.2;
+  overflow: hidden; text-align: left; color: #000; background: var(--c2); min-height: 18px; border: 1px solid #000; }
+.blk.owner { background: var(--c3); } .blk.high { background: var(--c1); } .blk.low { background: var(--graphite-2); }
+.blk.excl { box-shadow: inset 0 0 0 2px #000; }
+.nowline { position: absolute; left: 0; right: 0; height: 2px; background: var(--red); z-index: 2; pointer-events: none; }
+.fab { position: fixed; right: 18px; bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 28px); min-height: 56px; padding: 0 22px;
+  border-radius: var(--r-pill); background: var(--pearl); color: #000; font-weight: 700; z-index: var(--z-banner); border: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: var(--t-xs); color: var(--graphite-2); margin-top: 12px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: var(--t-sm); }
+.kv span:first-child { color: var(--graphite); } .kv span:last-child { text-align: right; overflow-wrap: anywhere; }

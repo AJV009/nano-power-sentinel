@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+"""Run the w7900 CLI straight from the repo (the installed command is a single zipapp built from w7900_cli)."""
+import os, sys  # noqa: E401
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from w7900_cli.cli import main  # noqa: E402
+sys.exit(main())

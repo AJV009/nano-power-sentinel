@@ -1,0 +1,26 @@
+# User unit for the hub host: ~/.config/systemd/user/compute-broker.service, then `loginctl enable-linger $USER`.
+# Publish on the tailnet with: tailscale serve --bg --https=8812 http://127.0.0.1:8812
+# Set the two URLs to your tailnet/LAN addresses. Idle sleep starts in dry mode; switch with `w7900 idle on`.
+[Unit]
+Description=compute-broker: leases on the W7900 box, usage log, idle sleep
+Documentation=https://github.com/ajv009/nano-power-sentinel/blob/main/docs/COMPUTE-BROKER.md
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/compute-broker
+ExecStart=/usr/bin/python3 -I %h/projects/compute-broker/compute-broker/run.py
+Environment=TZ=Asia/Kolkata
+Environment=BROKER_PORT=8812
+Environment=BROKER_BIND=127.0.0.1
+Environment=BROKER_JETSON_URL=http://10.0.0.10:8088
+Environment=BROKER_HUB_URL=http://127.0.0.1:8088
+Environment=BROKER_IDLE_MIN=30
+Environment=BROKER_IDLE_MODE=dry
+Environment=BROKER_NOTIFY=%h/project/_TEMP_/notify-hub/client/notify.py
+Restart=always
+RestartSec=5
+MemoryMax=128M
+
+[Install]
+WantedBy=default.target

@@ -166,8 +166,10 @@ def _battery_flags(prev, curr, ts):
     otherwise NOMINAL), so these are read straight off the UPS fields
     rather than through `curr["state"]`."""
     out = []
-    p_lb = _g(prev, "ups", "low_battery")
-    c_lb = _g(curr, "ups", "low_battery")
+    # LB only counts on battery: this unit raises `OL LB` at 100 % on mains
+    # whenever the box draws 240 W+ (every hibernate and boot, 2026-12-03).
+    p_lb = _g(prev, "ups", "low_battery") is True and _g(prev, "ups", "on_battery") is True
+    c_lb = _g(curr, "ups", "low_battery") is True and _g(curr, "ups", "on_battery") is True
     if c_lb is True and p_lb is not True:
         out.append((events.LOW_BATTERY, "LOW BATTERY",
                     "UPS reports LOW BATTERY -- %s The hibernate governor "

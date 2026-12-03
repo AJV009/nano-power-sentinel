@@ -101,6 +101,33 @@ NUT_LOG = "nut_log"                # nut-driver / upsd / upsmon / watchdog
 BOX_LOG = "box_log"                # hibernate-governor + systemd-sleep, on the box
 JETSON_CLOCK_JUMP = "jetson_clock_jump"
 
+# ---- why the box went away ------------------------------------------------
+CAUSE_OUTAGE = "outage"
+CAUSE_MANUAL_HIBERNATE = "manual_hibernate"
+CAUSE_EMERGENCY_SAFE = "emergency_safe"
+CAUSE_EMERGENCY_INSTANT = "emergency_instant"
+CAUSE_SELF_SLEEP = "self_sleep"     # the box logged its own hibernate (cause.py)
+CAUSE_IDLE = "idle"         # the compute broker slept an idle box (compute.py)
+CAUSE_UNKNOWN = "unknown"
+
+MANUAL_CAUSES = (CAUSE_MANUAL_HIBERNATE, CAUSE_EMERGENCY_SAFE,
+                 CAUSE_EMERGENCY_INSTANT, CAUSE_SELF_SLEEP, CAUSE_IDLE)
+
+CAUSE_LABEL = {
+    CAUSE_OUTAGE: "a power outage",
+    CAUSE_MANUAL_HIBERNATE: "you hibernated it",
+    CAUSE_EMERGENCY_SAFE: "you ran a safe shutdown",
+    CAUSE_EMERGENCY_INSTANT: "you cut power instantly",
+    CAUSE_SELF_SLEEP: "it hibernated itself (desktop, ssh or its own backstop)",
+    CAUSE_IDLE: "it was idle, so the compute broker put it to sleep",
+    CAUSE_UNKNOWN: "an unknown reason",
+}
+
+# ---- compute broker (compute.py): logged for the usage record, never pushed --
+COMPUTE_WAKE = "compute_wake"
+COMPUTE_SLEEP = "compute_sleep"
+COMPUTE_REFUSED = "compute_refused"
+
 
 def _e(label, severity, priority, tags, notify=True):
     return {"label": label, "severity": severity, "priority": priority,
@@ -199,6 +226,9 @@ CATALOG = {
     SENTINEL_LOG: _e("Sentinel", "nominal", "min", [], notify=False),
     NUT_LOG: _e("NUT", "nominal", "min", [], notify=False),
     BOX_LOG: _e("Box log", "nominal", "min", [], notify=False),
+    COMPUTE_WAKE: _e("Compute wake", "ok", "low", ["zap"], notify=False),
+    COMPUTE_SLEEP: _e("Compute sleep (idle)", "ok", "low", ["zzz"], notify=False),
+    COMPUTE_REFUSED: _e("Compute request refused", "ok", "low", ["no_entry"], notify=False),
     JETSON_CLOCK_JUMP: _e("Jetson clock jumped", "warn", "min", [], notify=False),
 }
 

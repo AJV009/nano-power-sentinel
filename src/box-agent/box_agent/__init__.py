@@ -8,4 +8,4 @@ Design contract, in order of importance:
   2. READ-ONLY, UNPRIVILEGED. Config writes are phase 7 and are not here yet.
   3. ABSENCE IS A THIRD STATE. Unreadable is null -- never 0, never stale.
 """
-__version__ = "1.0"
+__version__ = "1.1"

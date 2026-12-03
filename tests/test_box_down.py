@@ -74,6 +74,7 @@ ol = {"from": "OB DISCHRG", "to": "OL", "charge": 90}
 ob = {"from": "OL", "to": "OB DISCHRG", "charge": 100}
 check("restart: sleep line on mains -> self_sleep", recovered([(4000, "ups_status", ol), (4500, "box_log", SLEEP)]), S.CAUSE_SELF_SLEEP)
 check("restart: sleep line during an outage -> outage", recovered([(4000, "ups_status", ob), (4500, "box_log", SLEEP)]), S.CAUSE_OUTAGE)
+check("restart: park guard re-hibernated it -> outage", recovered([(4400, "box_log", RESUME), (4410, "box_rehibernated", {"try": 1})]), S.CAUSE_OUTAGE)
 check("restart: resumed since -> nothing", recovered([(4500, "box_log", SLEEP), (4800, "box_log", RESUME)]), None)
 
 print("2. other OS needs power")
@@ -101,6 +102,21 @@ ups = lambda load: {"ok": True, "load_pct": load}
 check("firewalled + 0 % load: a sleeping NIC", Box("firewalled")._box_state(9999, ups(0))[0], "unreachable")
 check("firewalled + 9 % load: another OS", Box("firewalled")._box_state(9999, ups(9))[0], "other_os")
 check("firewalled + load unknown: verdict stands", Box("firewalled")._box_state(9999, {"ok": False})[0], "other_os")
+w = Box("firewalled")
+w.cause.note_box_log([dict(SLEEP, ts=9990)])
+check("firewalled + 20 % load just after its sleep line: the image write", w._box_state(9999, ups(20))[0], "unreachable")
+check("...and 6 min later it is another OS again", w._box_state(9990 + 360, ups(20))[0], "other_os")
+w.cause.note_box_log([dict(RESUME, ts=9995)])
+check("...or at once, when it has resumed since", w._box_state(9999, ups(20))[0], "other_os")
+k = Box("firewalled")                      # no sleep line seen (the poll missed it), but we sent it down
+k.cause.cause, k.cause._since = S.CAUSE_IDLE, 9960
+check("firewalled 39 s after a commanded idle sleep: the image write", k._box_state(9999, ups(20))[0], "hibernated")
+check("...6 min after: another OS", k._box_state(9960 + 360, ups(20))[0], "other_os")
+k.cause.cause = S.CAUSE_UNKNOWN
+check("an unexplained down gets no such benefit", k._box_state(9999, ups(20))[0], "other_os")
+v = Box("windows")
+v.cause.note_box_log([dict(SLEEP, ts=9990)])
+check("a TTL-128 windows verdict still wins after a sleep line", v._box_state(9999, ups(20))[0], "other_os")
 check("windows (TTL 128) needs no power check", Box("windows")._box_state(9999, ups(0))[0], "other_os")
 b = Box(None)
 b.cause.cause = S.CAUSE_SELF_SLEEP

@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 
 from .lanprobe import WHY as LAN_WHY
-from .states import CAUSE_SELF_SLEEP
+from .states import CAUSE_IDLE, CAUSE_SELF_SLEEP
 
 BOX_POLL = 5.0
 HIBERNATE_MEMORY = 900     # how long a HIBERNATING log line explains absence
@@ -91,10 +91,21 @@ class BoxStateMixin(object):
         if (os_ == "firewalled" and isinstance(load, (int, float))
                 and load < OTHER_OS_MIN_LOAD):
             os_ = None                     # an ARP-answering sleeping NIC
+        # While the hibernate image is being written the box is frozen but
+        # powered: on the LAN, silent, drawing 160 W+ -- exactly "firewalled".
+        # 2026-12-03 01:52: an idle sleep read "up on Windows" for 36 s, which
+        # wiped the cause, and then "Box unreachable". A box that went down
+        # for a known reason minutes ago (or logged its own sleep -- a line
+        # the 5 s poll can miss, as at 02:27) is hibernating; a TTL-128
+        # "windows" verdict still wins.
+        if os_ == "firewalled" and self.cause.just_went_down(now):
+            os_ = None
         if os_ in ("windows", "firewalled"):
             return "other_os", LAN_WHY[os_]
         if self.cause.cause == CAUSE_SELF_SLEEP:
             return "hibernated", "it logged its own hibernate"
+        if self.cause.cause == CAUSE_IDLE:
+            return "hibernated", "the compute broker slept it (idle)"
         if now - self.learner.last_hibernate_signal < HIBERNATE_MEMORY:
             return "hibernated", "governor reported HIBERNATING"
         if not self._box_seen:

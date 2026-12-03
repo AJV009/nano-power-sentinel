@@ -10,6 +10,10 @@ ExecStart=/usr/bin/python3 /home/youruser/projects/box-agent/run.py
 Restart=always
 RestartSec=5
 User=youruser
+# /activity watches /dev/input/event* timestamps to tell whether anyone is at the
+# keyboard or mouse (read-only, never the contents). The nodes are root:input,
+# so the agent needs that one extra group; no capabilities are added.
+SupplementaryGroups=input
 # Read-only observer. It must never compete with the hibernate governor,
 # which is the safety-critical process on this machine.
 Nice=5

@@ -31,11 +31,13 @@ import time
 from . import hold
 from .states import (CAUSE_OUTAGE, CAUSE_UNKNOWN, CAUSE_EMERGENCY_SAFE,
                      CAUSE_EMERGENCY_INSTANT, CAUSE_MANUAL_HIBERNATE, CAUSE_SELF_SLEEP,
+                     CAUSE_IDLE,
                      MANUAL_CAUSES, PARK_ARMED, PARK_PARKED, PARK_RETURNING)
 from .states import (EMERGENCY_INSTANT_CUT as EV_INSTANT_CUT,
                      EMERGENCY_SAFE_CUT as EV_SAFE_CUT,
                      EMERGENCY_SAFE_STARTED as EV_SAFE_STARTED,
-                     MANUAL_HIBERNATE as EV_MANUAL_HIBERNATE)
+                     MANUAL_HIBERNATE as EV_MANUAL_HIBERNATE,
+                     COMPUTE_SLEEP as EV_COMPUTE_SLEEP)
 
 # How long a declared intent stays valid. A hibernate can take a while to
 # actually drop the box (image write, then power-off), but an intent from an
@@ -92,6 +94,11 @@ class CauseTracker(object):
             EV_SAFE_CUT: CAUSE_EMERGENCY_SAFE,
             EV_SAFE_STARTED: CAUSE_EMERGENCY_SAFE,
             EV_MANUAL_HIBERNATE: CAUSE_MANUAL_HIBERNATE,
+            # the park guard putting a self-powered box back to sleep until
+            # the gate opens: still the outage's (park_guard.py declares it)
+            "box_rehibernated": CAUSE_OUTAGE,
+            # the compute broker slept an idle box (compute.py): planned
+            EV_COMPUTE_SLEEP: CAUSE_IDLE,
         }
         try:
             evs = store.recent_events(200)           # newest first
@@ -104,7 +111,7 @@ class CauseTracker(object):
                 if ev.get("kind") == "box_log" and RESUME_LINE in detail:
                     return None                       # it came back since
                 if ev.get("kind") == "box_log" and SLEEP_LINE in detail:
-                    cause = _sleep_cause(evs[i + 1:])
+                    cause = _sleep_cause(evs[i + 1:], ts)
                 if cause:
                     self.cause, self._since = cause, ts or now
                     self._was_awake = False
@@ -129,6 +136,12 @@ class CauseTracker(object):
         s = self._slept_at
         return (s is not None and now - s <= SLEEP_TTL
                 and (self._resumed_at is None or s > self._resumed_at))
+
+    def just_went_down(self, now, within=SLEEP_TTL):
+        """Down for a KNOWN reason less than `within` s ago: it is (or was
+        just) writing its hibernate image (boxpoll.py)."""
+        return (self.cause not in (None, CAUSE_UNKNOWN) and self._since is not None
+                and now - self._since <= within) or self._self_slept(now)
 
     def declare_intent(self, cause, now=None):
         """Called by a control action just before it acts."""
@@ -221,9 +234,15 @@ class CauseTracker(object):
         return self.cause in MANUAL_CAUSES
 
 
-def _sleep_cause(older):
-    """A recovered sleep line: an outage's if the UPS was on battery then
-    (the governor hibernated it), else the box's own."""
+def _sleep_cause(older, ts=0):
+    """A recovered sleep line: the compute broker's if it asked for the sleep
+    just before, an outage's if the UPS was on battery then (the governor
+    hibernated it), else the box's own."""
+    for ev in older:
+        if ev.get("kind") == EV_COMPUTE_SLEEP and ts - (ev.get("ts") or 0) <= SLEEP_TTL:
+            return CAUSE_IDLE
+        if ts - (ev.get("ts") or 0) > SLEEP_TTL:
+            break
     for ev in older:                                 # newest first
         if ev.get("kind") == "ups_status":
             return CAUSE_OUTAGE if '"to": "OB' in (ev.get("detail") or "") else CAUSE_SELF_SLEEP

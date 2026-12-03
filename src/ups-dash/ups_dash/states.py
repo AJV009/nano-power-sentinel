@@ -30,26 +30,6 @@ from .states_text import (_n, output_off_text, self_test_text, park_text,
                           park_return_text, park_no_power_text, recovering_text,
                           park_cycle_text, other_os_text)
 
-# ---- why the box went away ------------------------------------------------
-CAUSE_OUTAGE = "outage"
-CAUSE_MANUAL_HIBERNATE = "manual_hibernate"
-CAUSE_EMERGENCY_SAFE = "emergency_safe"
-CAUSE_EMERGENCY_INSTANT = "emergency_instant"
-CAUSE_SELF_SLEEP = "self_sleep"     # the box logged its own hibernate (cause.py)
-CAUSE_UNKNOWN = "unknown"
-
-MANUAL_CAUSES = (CAUSE_MANUAL_HIBERNATE, CAUSE_EMERGENCY_SAFE,
-                 CAUSE_EMERGENCY_INSTANT, CAUSE_SELF_SLEEP)
-
-CAUSE_LABEL = {
-    CAUSE_OUTAGE: "a power outage",
-    CAUSE_MANUAL_HIBERNATE: "you hibernated it",
-    CAUSE_EMERGENCY_SAFE: "you ran a safe shutdown",
-    CAUSE_EMERGENCY_INSTANT: "you cut power instantly",
-    CAUSE_SELF_SLEEP: "it hibernated itself (desktop, ssh or its own backstop)",
-    CAUSE_UNKNOWN: "an unknown reason",
-}
-
 # ---- system states --------------------------------------------------------
 BLIND = "blind"
 OUTPUT_OFF = "output_off"
@@ -290,6 +270,8 @@ def classify(ups, box_state, down_cause, tunables, episode=None,
 
 
 def _manual_short(cause):
+    if cause == CAUSE_IDLE:
+        return "Box asleep (idle)"
     return "Box hibernated (itself)" if cause == CAUSE_SELF_SLEEP else "Box off (by you)"
 
 

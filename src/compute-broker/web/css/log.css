@@ -1,0 +1,14 @@
+/* Log: segment, filter chips, search, day groups, rows, decision cards. */
+.search { width: 100%; min-height: 44px; background: var(--s2); color: var(--pearl); border: 1px solid var(--line-2);
+  border-radius: var(--r-pill); padding: 0 16px; font: inherit; margin-bottom: 10px; }
+.day { font-size: var(--t-xs); color: var(--graphite); text-transform: uppercase; letter-spacing: .06em; padding: 14px 0 4px; }
+.lg { display: grid; grid-template-columns: 48px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: var(--t-sm); }
+.lg .t { color: var(--graphite-2); }
+.lg .d { overflow-wrap: anywhere; color: var(--pearl-2); }
+.lg .who { color: var(--pearl); margin-right: 6px; }
+.dec { padding: 12px 0; border-top: 1px solid var(--line); }
+.dec:first-child { border-top: 0; }
+.dec .reasons { margin: 6px 0; font-size: var(--t-sm); color: var(--pearl-2); overflow-wrap: anywhere; }
+.dec .rej { font-size: var(--t-sm); color: var(--amber); overflow-wrap: anywhere; }
+.dec .head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--t-sm); color: var(--graphite-2); }
+.more { width: 100%; margin-top: 12px; }

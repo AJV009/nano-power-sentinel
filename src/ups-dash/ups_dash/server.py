@@ -13,7 +13,7 @@ import queue
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import actions, logtext
+from . import actions, compute, logtext
 from . import config as cfgmod
 from . import upsops
 
@@ -192,6 +192,13 @@ def make_handler(collector, store):
                     "ups_baseline": upsops.UPS_BASELINE,
                 })
 
+            if route == "/api/compute/status":
+                # The hub reuses this handler with a Live object that has
+                # no .box/.cause: nothing to answer there.
+                if getattr(collector, "cause", None) is None:
+                    return self._json(404, {"error": "not available here"})
+                return self._json(200, compute.status(collector))
+
             if route.startswith("/api/"):
                 return self._json(404, {"error": "no such endpoint",
                                         "path": route})
@@ -199,7 +206,7 @@ def make_handler(collector, store):
 
         def do_POST(self):
             route = self.path.split("?", 1)[0].rstrip("/")
-            if not route.startswith("/api/control/"):
+            if not route.startswith(("/api/control/", "/api/compute/")):
                 return self._json(404, {"error": "no such endpoint"})
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -210,7 +217,11 @@ def make_handler(collector, store):
             # The dispatch itself (interlock, each action's behaviour) lives
             # in actions.py -- moved there so this file stays under the
             # 300-line cap. See actions.py for the full action list.
-            payload, code = actions.handle(action, body, collector, store)
+            # /api/compute/* has its own rules (compute.py), not the human
+            # interlock.
+            handler = (compute.handle if route.startswith("/api/compute/")
+                       else actions.handle)
+            payload, code = handler(action, body, collector, store)
             return self._json(code, payload)
 
         def do_PUT(self):

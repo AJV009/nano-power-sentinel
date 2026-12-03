@@ -4,7 +4,7 @@ import json
 import os
 import time
 
-from . import gpu as gpu_mod
+from . import activity, gpu as gpu_mod
 from . import logs, power, sysfs, system
 from . import __version__
 
@@ -18,6 +18,7 @@ _HIB_TTL = 60.0
 
 def start():
     _SAMPLER.start()
+    activity.start(_GPU)
 
 
 def gpu_pci():
@@ -82,6 +83,7 @@ def build(cursor=None):
         "mem": system.mem_block(),
         "gpu": gpu_mod.block(_GPU),
         "nvme": {"temp_c": nvme_temp},
+        "activity": activity.get(),
         "can_hibernate": _cached_hibernate_auth(),
         "health": privileged_health(),
         "governor": {

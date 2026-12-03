@@ -84,7 +84,10 @@ def state_events(prev, curr, ts):
                     st.get("short") or "Box hibernated",
                     _state_text(st, curr), "high", ["zzz"], ts))
 
-    if c == states.MANUAL_DOWN and p != states.MANUAL_DOWN and not was_parked:
+    # An idle sleep is the compute broker's doing: it sends its own push
+    # ("W7900 asleep (idle)"), so a second one from here would be a duplicate.
+    if (c == states.MANUAL_DOWN and p != states.MANUAL_DOWN and not was_parked
+            and curr.get("down_cause") != states.CAUSE_IDLE):
         # The distinguishing fact vs. box_hibernated above: a human did this
         # on purpose, so the sentinel will NOT auto-wake it -- already
         # spelled out in states.py's own detail text, reused verbatim.

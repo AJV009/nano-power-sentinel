@@ -2248,3 +2248,133 @@ unit template now matches the live notify-hub settings.
 Tests: `tests/test_box_down.py` (18 checks); the full suite passes. Deployed: the hub at once; the Jetson
 files at once, with the ups-dash restart deferred by a one-off root unit `ups-dash-deferred-restart`. It
 waits for OL + no park + box awake, because a park was in flight at 09:00.
+
+**Same day, 09:34-09:41: the fix met a real case.** Mains came back at 09:34. The box powered itself on
+(AC back) and the park guard re-hibernated it at 09:35 until the 85 % gate, as designed. Still on the old
+code (the restart was deferred), lanprobe then read the sleeping NIC as `other_os` (09:36:10). The cause
+tracker treats `other_os` as up, so the outage cause was dropped. When the box read unreachable again
+(09:36:46) it became `unknown`, and the dashboard said "Box unreachable · no outage recorded". The power
+gate above removes that flicker. Also, `recover_from_store` now maps the guard's `box_rehibernated` event to
+`outage`, so a restart in that window comes back as RECOVERING. Restarted ups-dash at 09:41 (the park story
+was over; the deferred-restart unit was stopped and removed): RECOVERING, cause outage, no flicker in the
+next 90 s. The sentinel holds the wake until 85 %.
+
+**2026-12-02: the 2026-09-20 open question is answered.** When the battery runs flat by itself (no park,
+no load.off), the UPS **does** switch its output back on when mains returns. Evidence is the 4 Nov run-flat
+test with the park disabled: OB LB at 0 % 13:34:49, the UPS turned itself off (unreadable from 13:35:17),
+and mains returned 13:51:51 as `OL LB` with no `OFF` flag, then OL CHRG. So the deep-outage path recovers by
+itself; only a commanded `load.off` latch needs the front button.
+
+## 2026-12-02: compute broker, phase 1 (the W7900 on demand)
+
+Design: [COMPUTE-BROKER.md](COMPUTE-BROKER.md). Plan: [plans/2026-12-02-compute-broker-phase1.md](plans/2026-12-02-compute-broker-phase1.md).
+
+**Built**
+
+- **Jetson** (`ups_dash/compute.py`): `GET /api/compute/status`, `POST /api/compute/wake`, `POST /api/compute/sleep`.
+  They do not go through the human interlock (which refuses a wake exactly while the box sleeps); they have
+  their own refusals: UPS unreadable, on battery, output off, park or cut in flight, charge below the wake
+  gate, a person's wake hold (lifted only by `"user": true`), another OS. Sleep also refuses when the box
+  reports use in the last 30 min, a sleep inhibitor, or no fresh activity report.
+- **A new down cause, `idle`** ("Box asleep (idle)"): a planned down, no wake hold, no push from the Jetson.
+  The cause constants moved from `states.py` to `events.py` (300-line cap).
+- **box-agent 1.1** (`activity.py`, `inputwatch.py`): `GET /activity`, and the same block inside `/vitals`:
+  seconds since keyboard/mouse input (it watches `/dev/input/event*`, so the unit gains
+  `SupplementaryGroups=input`), ssh/tty sessions and their idle time, CPU load, GPU processes, sleep inhibitors.
+- **compute-broker** on the hub host (`src/compute-broker/`, port 8812, tailnet): leases, usage log, the idle
+  rule (30 quiet minutes; modes on / off / dry), notifications through notify-hub.
+- **`w7900` command** (`src/compute-broker/client/w7900`, one file) and a Claude Code skill.
+
+**Found in review, before the first deploy**
+
+- The Jetson code read `ups.flags` as a string; in the live snapshot it is a list, so every request would
+  have raised. The tests had used a string too. Both fixed; the test fixture now builds the list.
+- A held box now refuses at once rather than queueing behind the battery gate; a wake is also refused
+  while an emergency cut is running.
+- The broker's deploy script overwrote the installed unit with the repo's placeholder addresses. It now
+  installs the unit once; the real addresses live in a drop-in on the host.
+
+**Verified live (11:02 IST, box asleep, pack at 57 %)**: `/api/compute/status` → `can_wake: below_gate`;
+a wake → 409 `below_gate`, transient; `w7900 up --no-wait` → "waiting: battery at 57.0%, wake gate is 85.0%",
+exit 3; `w7900 release` → released. Tests: `test_compute` (109), `test_activity` (39), `test_broker` (124),
+and the five older scripts all pass.
+
+**Still to verify on the real box**: the activity report with the `input` group, a wake by lease from an
+idle sleep, one dry idle cycle, then idle mode on.
+
+**2026-12-03, on the real box**: box-agent 1.1 deployed (the `input` group as a unit drop-in). Found at once:
+an unused W7900 powers itself down, its `gpu_busy_percent` file then answers EBUSY, and the agent reported
+"GPU use unknown", which blocks every idle decision. A card whose `power/runtime_status` is `suspended` now
+reads 0 % busy (test added). Also seen: the box has no keyboard or mouse attached, so only the power
+buttons are watched; a device plugged in later is picked up within a minute. An ssh command without a
+terminal counts as "someone is here" for as long as it runs. The other session used leases on its own
+(four, 23:33-23:36) before any of this was announced: the skill was enough.
+
+**2026-12-03 01:52-02:35, the first real cycles (idle sleep on)**
+
+| Time | What happened |
+|---|---|
+| 01:21 | dry run: "would sleep the box (idle 30 min)", 30 min after it went quiet |
+| 01:52:10 | idle mode on: `compute_sleep`, state "Box asleep (idle)", no wake hold |
+| 01:53:58 | `w7900 up`: `compute_wake` while the `box_absent` episode was open; ready 73 s later |
+| 02:27:13 | second idle sleep |
+
+Two faults these cycles exposed, both older than the broker:
+
+1. **The hibernate image write read as "up on Windows".** For ~36 s the box is frozen but powered: on the
+   LAN, silent, drawing 160 W+, which is the "firewalled" signature. `other_os` counts as up, so the cause
+   was wiped, and the next state was "Box unreachable · no outage recorded" with a push (the same shape as
+   2 Dec 09:36). First fix keyed on the box's own "Performing sleep operation" line; the second sleep
+   showed the 5 s poll can miss that line. The rule now is `CauseTracker.just_went_down()`: a box that went
+   down for a known reason in the last 5 min (or logged its sleep) is hibernating; a TTL-128 "windows"
+   verdict still wins.
+2. **`OL LB` at 100 % on mains.** This UPS raises its low-battery flag whenever the box draws 240 W+
+   (every hibernate and every boot), and each one pushed "LOW BATTERY". The push now needs LB **and** on
+   battery. Worth adding to the APC claim: the flag at full charge on mains is the unit's fault.
+
+**03:04, third cycle, both fixes live**: `compute_sleep` → "Box asleep (idle)" and it stayed that way
+(no "Windows", no "Box unreachable"); one routine push ("W7900 asleep (idle)"), no "LOW BATTERY". Phase 1 is
+verified end to end. Idle sleep is **on**.
+
+## 2026-12-03 (day): compute broker phases 2 to 4, box on the tailnet
+
+Plan: `docs/plans/2026-12-03-compute-broker-phases-2-4.md`. Built by three Sonnet agents in parallel against
+local fakes (the box was busy with another session's work the whole time), then one Opus review that ran the
+three parts together for the first time. Nothing was tested by sleeping, waking or pausing the real box.
+
+- **Phase 2, bookings.** `w7900 book --at … --for …`, `w7900 bookings`, `w7900 unbook`; repeats (daily, weekdays,
+  weekly); a booking becomes a lease 5 min before its start. **Saturday rule (owner, 3 Dec):** the cut is
+  unpredictable, so no booking may start on or run into a Saturday (IST); asking for the box right now on a
+  Saturday is allowed. Clash only when one side is exclusive: higher priority wins, equal priority = first booked.
+- **Phase 3, queue and Claude scheduler.** Leases can be `exclusive` (queued while others hold the box) and
+  `checkpointable`. A deterministic rule grants by priority then age; Claude (`claude -p`, Sonnet, no tools) is
+  asked only on a real conflict, and its answer passes fixed rules in `guard.py` before anything happens.
+  Live on pvt with `BROKER_SCHEDULER_CMD` set (one real run with a made-up conflict: 10 s, sane answer).
+  **Pausing jobs is off**: `BROKER_BOX_SSH` is unset, so every pause is rejected and the owner gets a push.
+  Reason: the broker has no login, and `pause_cmd` is a shell command on the box, so anyone on the tailnet
+  could run commands there. Needs an allow-list of named jobs first.
+- **Phase 4, dashboard.** The broker serves a phone PWA at its own address (`:8812/`): Now (state, live numbers,
+  leases, queue, idle switch, Wake / Keep awake / Sleep now), Calendar, History (24 h to 90 days), Log + scheduler
+  decisions. New tables `vital` (7 days) and `hour` (400 days). In the app drawer as "W7900". Doc:
+  `docs/DASHBOARD-W7900.md`.
+- **Review findings, all fixed with tests** (9): the idle rule could sleep the box under a paused or queued lease;
+  a slow pause/resume command froze lease requests; two exclusive leases could start together; a released lease
+  could come back to life (a phase-1 race); Keep awake could get someone's job paused; a 24 h booking crashed the
+  booking ticker; a queued booking could run a day late; odd input gave 500s or tied up a thread; a failed pause
+  counted as done. Two dashboard/route mismatches fixed (scheduler log fields, cancelling one occurrence).
+- **Live checks after deploy:** existing leases survived the restart (DB backed up first as
+  `broker.db.bak-20261203-phase2`); a 5-minute booking turned into a lease on time; a Saturday booking was
+  refused with "next free: Sun 10:00"; the idle rule showed "a booking starts in 6 min"; dashboard screenshots at
+  phone size with no console errors. A powered-down GPU now shows "resting" instead of dashes.
+- **CLI** is now a package packed into one file by `scripts/install-w7900-cli.sh`; reinstalled on laptop, pvt, G5.
+  `w7900 up` gained `--exclusive` and `--priority`.
+
+**Box on Tailscale + ssh tidy-up (same day).** The box joined the tailnet as `w7900` (DNS left alone with
+`--accept-dns=false`). The aliases `w7900`, `pvt`, `g5`, `l3400`, `desk-nano` now mean the same on laptop, pvt
+and G5, all over Tailscale (laptop keeps `pvt-public` and `desk-nano-lan` as fallbacks). Access: laptop, pvt and
+G5 can ssh into the box and the Jetson; the box and the Jetson hold no key and reach nothing. Password logins
+switched off on the box and the Jetson (`/etc/ssh/sshd_config.d/10-keys-only.conf`); G5 is the owner's to do.
+
+Not done: pausing jobs (needs the allow-list), a real wake/sleep cycle with phases 2 to 4 running, a real
+queue conflict on the live broker, a look at the dashboard on the owner's phone, the competitor-research step
+of the new-app skill (skipped to keep moving).

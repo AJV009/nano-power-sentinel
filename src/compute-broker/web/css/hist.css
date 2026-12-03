@@ -1,0 +1,14 @@
+/* History: range chips, figure cards, chart text, bars. */
+.fig .card-head { margin-bottom: 4px; }
+.fig .info { min-width: 44px; min-height: 44px; margin: -10px -12px -10px 0; color: var(--graphite); font-size: var(--t-lg); }
+.fig .note { color: var(--graphite-2); font-size: var(--t-sm); padding: 4px 0 10px; }
+.fig .readout { min-height: 20px; font-size: var(--t-sm); color: var(--pearl-2); margin-bottom: 4px; overflow-wrap: anywhere; }
+.fig.focus { border-color: var(--accent); }
+.chart { display: block; width: 100%; height: auto; }
+.chart text { font-family: var(--font); }
+.hb { display: grid; grid-template-columns: minmax(70px, 30%) 1fr auto; gap: 10px; align-items: center; min-height: 36px; font-size: var(--t-sm); }
+.hb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pearl-2); }
+.hb-track { background: var(--s3); border-radius: 6px; height: 14px; overflow: hidden; }
+.hb-track i { display: block; height: 100%; border-radius: 6px; }
+.hb-val { color: var(--pearl); min-width: 52px; text-align: right; }
+.fig .legend { margin-top: 6px; }

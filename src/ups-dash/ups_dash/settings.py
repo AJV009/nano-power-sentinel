@@ -49,6 +49,10 @@ BROADCAST = _str("BROADCAST", "10.0.0.255")
 JETSON_HOST = _str("JETSON_HOST", "jetson-nano")
 JETSON_IP = _str("JETSON_IP", "10.0.0.10")
 
+# ---- compute broker (compute.py) -------------------------------------------
+# A compute sleep needs the box's last user input to be at least this old.
+COMPUTE_IDLE_SEC = _int("UPS_DASH_COMPUTE_IDLE_SEC", 1800)
+
 # ---- services --------------------------------------------------------------
 UPS_NAME = _str("UPS_NAME", "apc")
 NUT_HOST = _str("NUT_HOST", "127.0.0.1")

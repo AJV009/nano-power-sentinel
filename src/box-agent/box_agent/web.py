@@ -1,10 +1,10 @@
-"""HTTP surface: GET /vitals and GET /health.  Nothing else exists yet."""
+"""HTTP surface: GET /vitals, /activity, /health, /config; POST /hibernate."""
 
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
-from . import config, power, vitals, __version__
+from . import activity, config, power, vitals, __version__
 
 PORT = 9009
 BIND = "0.0.0.0"
@@ -42,6 +42,8 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/config":
             return self._send(200, {"tunables": config.read(),
                                     "spec": config.SPEC})
+        if route == "/activity":
+            return self._send(200, activity.get())  # get() never raises
         if route == "/vitals":
             try:
                 return self._send(200, vitals.build(query.get("cursor")))

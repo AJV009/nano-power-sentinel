@@ -1,0 +1,29 @@
+/* Now screen: hero state, live tiles, lease rows, idle card, control buttons. */
+.hero { text-align: left; }
+.hero .state { font-size: var(--t-3xl); font-weight: 700; letter-spacing: -0.02em; color: var(--state, var(--pearl)); line-height: 1.05; }
+.hero .sub { color: var(--graphite-2); font-size: var(--t-sm); margin-top: 6px; }
+.hero .sub b { color: var(--pearl-2); font-weight: 600; }
+.ctrls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.ctrls .pill-btn { min-height: 52px; font-size: var(--t-md); }
+.ctrls .pill-btn.span2 { grid-column: 1 / -1; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.tile { background: var(--s2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 10px 12px;
+  text-align: left; min-height: 76px; position: relative; overflow: hidden; }
+.tile .k { font-size: var(--t-xs); color: var(--graphite-2); }
+.tile .v { font-size: var(--t-xl); font-weight: 700; line-height: 1.15; margin-top: 2px; }
+.tile .v small { font-size: var(--t-xs); font-weight: 400; color: var(--graphite-2); margin-left: 2px; }
+.tile .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
+.tile.hot .v { color: var(--amber); }
+.lease { padding: 12px 0; border-top: 1px solid var(--line); }
+.lease:first-child { border-top: 0; padding-top: 0; }
+.lease .top { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.lease .who { font-weight: 600; overflow-wrap: anywhere; }
+.lease .what { color: var(--graphite-2); font-size: var(--t-sm); overflow-wrap: anywhere; margin: 2px 0 8px; }
+.lease .left { font-size: var(--t-sm); color: var(--pearl-2); }
+.lease .row-btns .pill-btn { min-height: 44px; padding: 0 16px; }
+.group-title { font-size: var(--t-xs); color: var(--graphite); text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 6px; }
+.blockers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.blockers .pill { white-space: normal; border-radius: var(--r-md); }
+.idle-line { margin-top: 12px; font-size: var(--t-sm); color: var(--pearl-2); }
+.sub-btn { color: var(--accent); min-height: 44px; font-size: var(--t-sm); }
+@media (max-width: 360px) { .tiles { grid-template-columns: 1fr 1fr; } }
